@@ -7,7 +7,8 @@ let out = CommandLine.arguments[1]
 let demo = CommandLine.arguments.contains("--demo")
 
 func fake(_ name: String, _ cmd: String, _ ports: [Int], _ ageHours: Double,
-          _ http: Bool, service: Bool = false) -> Entry {
+          _ http: Bool, cpu: Double = 0.3, mem: Int = 120_000,
+          service: Bool = false) -> Entry {
     var e = Entry(pid: 0, command: cmd, commandLine: cmd, ports: ports,
                   boundLocalOnly: false, cwd: "/Users/dev/code/\(name)",
                   projectRoot: "/Users/dev/code/\(name)",
@@ -15,6 +16,8 @@ func fake(_ name: String, _ cmd: String, _ ports: [Int], _ ageHours: Double,
                   firstSeen: Date().addingTimeInterval(-ageHours * 3600),
                   isProject: !service)
     e.isService = service
+    e.cpuPercent = cpu
+    e.memoryKB = mem
     if http { e.httpPorts = Set(ports.prefix(1)) } else { e.knownNonHTTP = Set(ports) }
     return e
 }
@@ -23,16 +26,16 @@ let projects: [Entry]
 let services: [Entry]
 if demo {
     projects = [
-        fake("storefront",    "node",       [3000],             4.2,   true),
-        fake("admin-console", "node",       [5173],             27.5,  true),
-        fake("billing-api",   "python3.12", [5180],             196.0, true),
-        fake("docs-site",     "node",       [5183],             1.1,   true),
-        fake("worker-queue",  "node",       [5190],             73.0,  true),
-        fake("mobile-app",    "adb",        [5037, 5353, 5554], 168.0, false),
+        fake("storefront",    "node",       [3000],             4.2,   true,  cpu: 1.4,  mem: 214_000),
+        fake("admin-console", "node",       [5173],             27.5,  true,  cpu: 0.2,  mem: 168_000),
+        fake("billing-api",   "python3.12", [5180],             196.0, true,  cpu: 0.0,  mem: 62_400),
+        fake("docs-site",     "node",       [5183],             1.1,   true,  cpu: 31.6, mem: 402_000),
+        fake("worker-queue",  "node",       [5190],             73.0,  true,  cpu: 3.8,  mem: 1_340_000),
+        fake("mobile-app",    "adb",        [5037, 5353, 5554], 168.0, false, cpu: 0.1,  mem: 18_200),
     ]
     services = [
-        fake("postgres", "postgres", [5432], 340.0, false, service: true),
-        fake("redis",    "redis",    [6379], 340.0, false, service: true),
+        fake("postgres", "postgres", [5432], 340.0, false, cpu: 0.4, mem: 96_800,  service: true),
+        fake("redis",    "redis",    [6379], 340.0, false, cpu: 0.1, mem: 11_300,  service: true),
     ]
 } else {
     let all = Scanner.scan(history: HistoryStore())
@@ -40,7 +43,7 @@ if demo {
     services = all.filter(\.isService)
 }
 
-let W: CGFloat = 460, rowH: CGFloat = 26, pad: CGFloat = 14
+let W: CGFloat = 580, rowH: CGFloat = 26, pad: CGFloat = 14
 var blocks: [(String?, [Entry])] = [("Projects", projects)]
 if !services.isEmpty { blocks.append(("Services", services)) }
 let rows = projects.count + services.count + blocks.count

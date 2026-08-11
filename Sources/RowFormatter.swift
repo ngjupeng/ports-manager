@@ -10,8 +10,10 @@ enum RowFormatter {
     /// whole menu, which is what removes the need for separators.
     enum Column {
         static let name: CGFloat = 18
-        static let port: CGFloat = 248
-        static let uptime: CGFloat = 330
+        static let port: CGFloat = 236
+        static let cpu: CGFloat = 296
+        static let memory: CGFloat = 372
+        static let uptime: CGFloat = 446
     }
 
     static func paragraphStyle() -> NSMutableParagraphStyle {
@@ -19,6 +21,8 @@ enum RowFormatter {
         para.tabStops = [
             NSTextTab(textAlignment: .left,  location: Column.name),
             NSTextTab(textAlignment: .right, location: Column.port),
+            NSTextTab(textAlignment: .right, location: Column.cpu),
+            NSTextTab(textAlignment: .right, location: Column.memory),
             NSTextTab(textAlignment: .right, location: Column.uptime),
         ]
         para.lineBreakMode = .byTruncatingTail
@@ -46,12 +50,19 @@ enum RowFormatter {
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
                 .foregroundColor: NSColor.secondaryLabelColor,
             ]))
-        row.append(NSAttributedString(
-            string: "\t" + entry.uptimeShort,
-            attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-                .foregroundColor: NSColor.tertiaryLabelColor,
-            ]))
+
+        let metric: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: NSColor.tertiaryLabelColor,
+        ]
+        // A process burning real CPU is the thing you most want to notice.
+        var cpuAttr = metric
+        if let c = entry.cpuPercent, c >= 25 {
+            cpuAttr[.foregroundColor] = NSColor.systemOrange
+        }
+        row.append(NSAttributedString(string: "\t" + entry.cpuText, attributes: cpuAttr))
+        row.append(NSAttributedString(string: "\t" + entry.memText, attributes: metric))
+        row.append(NSAttributedString(string: "\t" + entry.uptimeShort, attributes: metric))
         row.addAttribute(.paragraphStyle, value: paragraphStyle(),
                          range: NSRange(location: 0, length: row.length))
         return row

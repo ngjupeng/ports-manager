@@ -1,6 +1,6 @@
 # Ports Manager
 
-A macOS menu bar app that shows every dev server running on your Mac: which project, which port, how long it has been up, when you first ran it, and a one-click way to kill it.
+A macOS menu bar app that shows every dev server running on your Mac: which project, which port, CPU, memory, how long it has been up, when you first ran it, and a one-click way to kill it.
 
 Built for the situation where you have a dozen projects on the same stack, something is already on the port you wanted, and you have no idea which of them it is.
 
@@ -75,7 +75,7 @@ Nothing is probed on the network. Every 6 seconds it runs three cheap read-only 
 | Command | Gives |
 |---|---|
 | `lsof -nP -iTCP -sTCP:LISTEN -u $UID -F pcn` | listening ports and process name |
-| `ps -o pid=,lstart=,command=` | start time and full argv |
+| `ps -o pid=,%cpu=,rss=,lstart=,command=` | CPU, memory, start time and full argv |
 | `lsof -a -p <pids> -d cwd -F pn` | each process's working directory |
 
 The working directory is what identifies the project. System daemons run with `cwd = /`, your dev servers run from the project folder, so a single question separates them. The project name comes from the nearest ancestor holding `.git`, falling back to a manifest (`package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, `foundry.toml`, `Anchor.toml`, and others), falling back to the directory name. A manifest is used for naming, not for qualifying, so servers run from a loose script folder still show up.
@@ -94,6 +94,12 @@ Each port gets one `HEAD /` probe, cached per `pid:port`, so a long-lived proces
 
 The probe tries both `127.0.0.1` and `[::1]`. Vite and Next frequently bind IPv6-only, and a v4-only probe reports them as dead.
 
+### CPU and memory
+
+Both come from the same `ps` call as everything else, so the metrics cost no extra process spawns. CPU is `%cpu`, a decaying average over roughly the last minute rather than an instantaneous reading, and it turns orange past 25% so a runaway server is obvious. Memory is `rss`, the resident set size.
+
+Both are measured for **the process holding the port only**, not its children. A dev server that forks workers will under-report next to Activity Monitor.
+
 ### First-run history
 
 A PID only knows about its current run, so first-run dates are persisted to `~/Library/Application Support/PortsManager/history.json`, keyed by project path and seeded from each process's real start time. Delete that file to reset.
@@ -109,39 +115,6 @@ Open the served URL, reveal the project in Finder, copy the PID, and see the ful
 - **Mobile apps are not visible**, but their dev-side tooling is. You see the Metro bundler and `adb`, not the app running on a simulator or device.
 - **Ad-hoc signed**, so it runs on the Mac that built it. Gatekeeper rejects it elsewhere without a Developer ID and notarization.
 - **Not App Store material.** The sandbox forbids spawning `lsof`, inspecting foreign processes, and signalling them, and no entitlement grants those.
-
-## Development
-
-```
-Sources/
-  main.swift          entry point, accessory activation policy
-  AppDelegate.swift   status item, menu construction, actions
-  RowFormatter.swift  row layout: columns, status dot, legend
-  Scanner.swift       lsof/ps parsing, project attribution, process control
-  HTTPProbe.swift     dual-stack HEAD probe, cached per pid:port
-  HistoryStore.swift  first-run persistence
-  Shell.swift         subprocess helper with timeout
-build.sh              compiles, bundles, ad-hoc signs, optionally installs
-.debug/               offscreen renderers for verifying UI without screenshots
-```
-
-`.debug` draws real menu rows, icon candidates and weight sweeps straight to PNG using the same `RowFormatter` the app uses. This is how the UI gets checked without granting Screen Recording to a terminal, and it has caught more layout bugs than reading the code ever did.
-
-```bash
-# the menu, with your live data
-./.debug/render out.png && open out.png
-
-# the menu, with synthetic data, safe to publish
-./.debug/render out.png --demo
-
-# compare menu bar icon candidates at true size
-./.debug/icons out.png && open out.png
-
-# compare one symbol across weights and sizes
-./.debug/weights out.png server.rack && open out.png
-```
-
-Filters live at the top of `Sources/Scanner.swift`: `denyCommands`, `denySubstrings`, `serviceMarkers`, `manifests`. Column positions live in `RowFormatter.Column`.
 
 ## Uninstall
 

@@ -15,6 +15,8 @@ struct Entry {
     var isService: Bool = false  // known infrastructure daemon (db, cache, proxy…)
     var httpPorts: Set<Int> = [] // ports that answered an HTTP probe
     var knownNonHTTP: Set<Int> = [] // ports we know speak another protocol
+    var cpuPercent: Double? = nil   // ps %cpu: decaying average over ~1 minute
+    var memoryKB: Int? = nil        // ps rss, resident set size in kilobytes
 
     /// Directory names that identify nothing on their own. A repo root called
     /// `web` needs its parent to be distinguishable from every other `web`.
@@ -70,6 +72,19 @@ struct Entry {
         if m < 60 { return "\(m)m" }
         if h < 24 { return "\(h)h \(m % 60)m" }
         return "\(d)d \(h % 24)h"
+    }
+
+    /// One decimal below 10% so an idle server reads "0.4%" not "0%".
+    var cpuText: String {
+        guard let c = cpuPercent else { return "\u{2013}" }
+        return c < 10 ? String(format: "%.1f%%", c) : String(format: "%.0f%%", c)
+    }
+
+    var memText: String {
+        guard let kb = memoryKB, kb > 0 else { return "\u{2013}" }
+        let mb = Double(kb) / 1024
+        return mb < 1024 ? String(format: "%.0f MB", mb)
+                         : String(format: "%.1f GB", mb / 1024)
     }
 
     /// True when at least one port answered an HTTP probe.
@@ -146,6 +161,8 @@ enum Scanner {
             if let ps = psInfo[pid] {
                 e.commandLine = ps.commandLine
                 e.started = ps.started
+                e.cpuPercent = ps.cpuPercent
+                e.memoryKB = ps.memoryKB
             }
             e.cwd = cwds[pid]
             e.projectRoot = e.cwd.flatMap { projectRoot(for: $0) }
@@ -239,7 +256,12 @@ enum Scanner {
 
     // MARK: - ps: start time + full command line
 
-    private struct PSInfo { var started: Date?; var commandLine: String }
+    private struct PSInfo {
+        var started: Date?
+        var commandLine: String
+        var cpuPercent: Double?
+        var memoryKB: Int?
+    }
 
     private static let lstartFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -250,19 +272,21 @@ enum Scanner {
 
     private static func parsePs(pids: [Int32]) -> [Int32: PSInfo] {
         let list = pids.map(String.init).joined(separator: ",")
-        let raw = Shell.run("/bin/ps", ["-o", "pid=,lstart=,command=", "-p", list])
+        // Field order is fixed so token positions stay stable:
+        // pid, %cpu, rss, then 5 lstart tokens, then argv.
+        let raw = Shell.run("/bin/ps",
+                            ["-o", "pid=,%cpu=,rss=,lstart=,command=", "-p", list])
         var result: [Int32: PSInfo] = [:]
 
         for line in raw.split(separator: "\n") {
             let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
-            // pid + 5 lstart tokens (Thu Aug 6 23:51:18 2026) + command
-            guard tokens.count >= 6, let pid = Int32(tokens[0]) else { continue }
-            let stamp = tokens[1...5].joined(separator: " ")
-            let cmd = tokens.count > 6
-                ? tokens[6...].joined(separator: " ")
-                : String(tokens[5])
+            // pid + %cpu + rss + 5 lstart tokens (Thu Aug 6 23:51:18 2026) + argv
+            guard tokens.count >= 9, let pid = Int32(tokens[0]) else { continue }
+            let stamp = tokens[3...7].joined(separator: " ")
             result[pid] = PSInfo(started: lstartFormatter.date(from: stamp),
-                                 commandLine: cmd)
+                                 commandLine: tokens[8...].joined(separator: " "),
+                                 cpuPercent: Double(tokens[1]),
+                                 memoryKB: Int(tokens[2]))
         }
         return result
     }
