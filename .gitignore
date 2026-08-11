@@ -2,7 +2,6 @@ build/
 .debug/render
 .debug/icons
 .debug/weights
-.debug/layouts
 .debug/dump
 *.dSYM
 .DS_Store
