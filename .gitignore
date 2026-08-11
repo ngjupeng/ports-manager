@@ -1,0 +1,11 @@
+build/
+.debug/render
+.debug/icons
+.debug/weights
+.debug/layouts
+.debug/dump
+*.dSYM
+.DS_Store
+
+# local design renders, contain real project names
+previews/
