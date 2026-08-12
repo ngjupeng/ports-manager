@@ -8,25 +8,13 @@ Built for the situation where you have a dozen projects on the same stack, somet
 
 Native Swift, SwiftUI and AppKit. No runtime dependencies, no dock icon, no background daemon.
 
-> **You build it from source**, which takes about a minute and needs Xcode or the Command Line Tools. There is no downloadable `.app`, and that is deliberate: see [Install](#install).
-
 ## Install
 
-Requires macOS 13+, Apple Silicon or Intel, and `swiftc` (comes with Xcode or the Command Line Tools; run `xcode-select --install` if you do not have it).
+Requires macOS 13+, Apple Silicon or Intel. It builds from source in about a minute; there is no downloadable `.app`, and that is deliberate. Because you compile it yourself the app carries no quarantine flag and Gatekeeper never blocks it, whereas a prebuilt binary would need a paid Developer ID to open on anyone else's machine.
 
-```bash
-git clone https://github.com/ngjupeng/ports-manager.git
-cd ports-manager
-./build.sh --install
-```
+### Let your coding agent do it
 
-That compiles a universal binary, ad-hoc signs it, copies it to `/Applications`, and launches it. Look for the server rack icon in your menu bar with a count next to it.
-
-Because you compile it yourself, the app carries no quarantine flag and Gatekeeper never blocks it. That is the reason there is no notarized download: a prebuilt `.app` would need a paid Developer ID to open on anyone else's machine, whereas building from source sidesteps the problem entirely.
-
-## Install with an AI
-
-Paste this into Claude Code, or any coding agent with shell access, and it will do the whole thing including verifying the result:
+Paste this into Claude Code, or any agent with shell access. It handles the prerequisites, builds, installs, and shows you what was detected:
 
 ```
 Install "Ports Manager", a macOS menu bar app that lists every dev server
@@ -34,8 +22,10 @@ running on my Mac: https://github.com/ngjupeng/ports-manager
 
 Steps:
 
-1. Check prerequisites. macOS 13 or later, and `swiftc --version` must work.
-   If swiftc is missing, tell me to run `xcode-select --install` and stop there.
+1. Check prerequisites: macOS 13 or later, and `swiftc --version` must work.
+   If swiftc is missing, run `xcode-select --install` for me, tell me to click
+   through the installer macOS puts on screen, and wait for me to confirm it
+   finished before continuing.
 
 2. Clone the repo somewhere sensible (ask me if unsure, otherwise use the
    current directory) and run `./build.sh --install`.
@@ -72,6 +62,16 @@ Constraints:
 - Do not enable launch-at-login for me. There is a toggle in the app's menu.
 - Do not commit anything or push to any remote.
 ```
+
+### Or do it yourself
+
+```bash
+git clone https://github.com/ngjupeng/ports-manager.git
+cd ports-manager
+./build.sh --install
+```
+
+That compiles a universal binary, ad-hoc signs it, copies it to `/Applications`, and launches it. Look for the server rack icon in your menu bar with a count next to it. If `swiftc` is missing, run `xcode-select --install` first.
 
 ## How it works
 
