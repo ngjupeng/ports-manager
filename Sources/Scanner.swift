@@ -17,6 +17,7 @@ struct Entry {
     var knownNonHTTP: Set<Int> = [] // ports we know speak another protocol
     var cpuPercent: Double? = nil   // ps %cpu: decaying average over ~1 minute
     var memoryKB: Int? = nil        // ps rss, resident set size in kilobytes
+    var toolName: String? = nil     // e.g. "gradle" for ~/.gradle/daemon/9.0.0
 
     /// Directory names that identify nothing on their own. A repo root called
     /// `web` needs its parent to be distinguishable from every other `web`.
@@ -39,7 +40,7 @@ struct Entry {
     var displayName: String {
         // A daemon is best identified by its own name, not by whatever
         // directory launchd happened to start it from.
-        if isService { return command }
+        if isService { return toolName ?? command }
         if let root = projectRoot {
             let rootName = Entry.qualify(root)
             // Show monorepo sub-path: "acme-app/server"
@@ -166,6 +167,7 @@ enum Scanner {
             }
             e.cwd = cwds[pid]
             e.projectRoot = e.cwd.flatMap { projectRoot(for: $0) }
+            e.toolName = e.cwd.flatMap { toolDirectory(for: $0) }
             e.isProject = qualifiesAsProject(e)
             e.isService = !e.isProject && qualifiesAsService(e)
             // Only projects and services earn a history entry. Recording every
@@ -309,6 +311,17 @@ enum Scanner {
 
     // MARK: - project attribution
 
+    /// A process running out of a hidden directory under $HOME is tooling, not
+    /// a project: that directory is a version or a cache key by construction,
+    /// never a name. "~/.gradle/daemon/9.0.0" -> "gradle".
+    static func toolDirectory(for cwd: String) -> String? {
+        let home = NSHomeDirectory()
+        guard cwd.hasPrefix(home + "/.") else { return nil }
+        let rest = cwd.dropFirst(home.count + 1)
+        guard let first = rest.split(separator: "/").first, first.count > 1 else { return nil }
+        return String(first.dropFirst())
+    }
+
     /// Nearest ancestor with `.git`; falls back to nearest ancestor with a manifest.
     static func projectRoot(for cwd: String) -> String? {
         let fm = FileManager.default
@@ -338,6 +351,10 @@ enum Scanner {
         let home = NSHomeDirectory()
         guard cwd.hasPrefix(home + "/") else { return false }
 
+        // Build daemons and caches live in hidden directories. Without this a
+        // Gradle daemon shows up as a project literally named "9.0.0".
+        if toolDirectory(for: cwd) != nil { return false }
+
         // Sandboxed widgets, caches and app support are not projects.
         for junk in ["/Library/", "/.Trash", "/.cache/", "/Applications/"] {
             if cwd.hasPrefix(home + junk) { return false }
@@ -359,6 +376,10 @@ enum Scanner {
         let name = e.command.lowercased()
         if denyCommands.contains(name) { return false }
         if denySubstrings.contains(where: { name.contains($0) }) { return false }
+
+        // Tooling daemons hold real memory, so surface them under Services
+        // rather than hiding them among browser helpers.
+        if e.toolName != nil { return true }
 
         if serviceMarkers.contains(where: { name.contains($0) }) { return true }
 

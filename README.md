@@ -88,6 +88,8 @@ Rows fall into three buckets:
 - **Services**: known infrastructure daemons matched by name, such as Postgres, MySQL, Mongo, Redis, Kafka, nginx, Caddy, cloudflared, ngrok, Docker, MinIO, Ollama, anvil, geth. These run with `cwd = /` so the project rule rejects them, and they would otherwise be buried.
 - **Other**: everything else, hidden unless *Show all listeners* is on.
 
+A process running out of a hidden directory under `$HOME` is tooling, never a project: that directory is a version or a cache key by construction. A Gradle daemon in `~/.gradle/daemon/9.0.0` would otherwise appear as a project literally named `9.0.0`. Those are routed to Services and named after the tool directory instead.
+
 ### Knowing what a browser can open
 
 Holding a port does not make something a web server. `adb`, Postgres and mDNS all listen on ports that will never answer a browser.
