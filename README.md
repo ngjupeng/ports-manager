@@ -10,7 +10,7 @@ Native Swift, SwiftUI and AppKit. No runtime dependencies, no dock icon, no back
 
 ## Install
 
-Requires macOS 13+ and `swiftc` (comes with Xcode or the Command Line Tools; run `xcode-select --install` if you do not have it).
+Requires macOS 13+, Apple Silicon or Intel, and `swiftc` (comes with Xcode or the Command Line Tools; run `xcode-select --install` if you do not have it).
 
 ```bash
 git clone https://github.com/ngjupeng/ports-manager.git
@@ -18,7 +18,9 @@ cd ports-manager
 ./build.sh --install
 ```
 
-That compiles the app, ad-hoc signs it, copies it to `/Applications`, and launches it. Look for the server rack icon in your menu bar with a count next to it.
+That compiles a universal binary, ad-hoc signs it, copies it to `/Applications`, and launches it. Look for the server rack icon in your menu bar with a count next to it.
+
+Because you compile it yourself, the app carries no quarantine flag and Gatekeeper never blocks it. That is the reason there is no notarized download: a prebuilt `.app` would need a paid Developer ID to open on anyone else's machine, whereas building from source sidesteps the problem entirely.
 
 ## Install with an AI
 
@@ -123,7 +125,7 @@ A coloured dot carries health: green is fine, red means CPU above 25% and tints 
 - **TCP listeners only.** UDP-only services and jobs with no port are invisible.
 - **Your processes only.** Root-owned and other users' listeners need elevated privileges to inspect, so they do not appear.
 - **Mobile apps are not visible**, but their dev-side tooling is. You see the Metro bundler and `adb`, not the app running on a simulator or device.
-- **Ad-hoc signed**, so it runs on the Mac that built it. Gatekeeper rejects it elsewhere without a Developer ID and notarization.
+- **Ad-hoc signed**, which is fine when you build it yourself, but means the compiled `.app` cannot simply be zipped and sent to someone else. Redistributing a prebuilt binary needs a Developer ID and notarization.
 - **Not App Store material.** The sandbox forbids spawning `lsof`, inspecting foreign processes, and signalling them, and no entitlement grants those.
 
 ## Uninstall

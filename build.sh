@@ -19,13 +19,23 @@ RES_DIR="$APP/Contents/Resources"
 rm -rf "$BUILD_DIR"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 
-echo "==> Compiling"
-swiftc -O \
-  -target arm64-apple-macos13.0 \
-  -framework AppKit \
-  -framework ServiceManagement \
-  -o "$MACOS_DIR/$APP_NAME" \
-  Sources/*.swift
+# Build both slices and lipo them together. Hardcoding arm64 produced a
+# binary that could not run at all on an Intel Mac, since Rosetta only
+# translates the other direction.
+echo "==> Compiling (universal: arm64 + x86_64)"
+SLICES=()
+for ARCH in arm64 x86_64; do
+  echo "    $ARCH"
+  swiftc -O \
+    -target "${ARCH}-apple-macos13.0" \
+    -framework AppKit \
+    -framework ServiceManagement \
+    -o "$BUILD_DIR/$APP_NAME-$ARCH" \
+    Sources/*.swift
+  SLICES+=("$BUILD_DIR/$APP_NAME-$ARCH")
+done
+lipo -create -output "$MACOS_DIR/$APP_NAME" "${SLICES[@]}"
+rm -f "${SLICES[@]}"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
