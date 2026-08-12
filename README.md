@@ -8,6 +8,8 @@ Built for the situation where you have a dozen projects on the same stack, somet
 
 Native Swift, SwiftUI and AppKit. No runtime dependencies, no dock icon, no background daemon.
 
+> **You build it from source**, which takes about a minute and needs Xcode or the Command Line Tools. There is no downloadable `.app`, and that is deliberate: see [Install](#install).
+
 ## Install
 
 Requires macOS 13+, Apple Silicon or Intel, and `swiftc` (comes with Xcode or the Command Line Tools; run `xcode-select --install` if you do not have it).
@@ -35,7 +37,8 @@ Steps:
 1. Check prerequisites. macOS 13 or later, and `swiftc --version` must work.
    If swiftc is missing, tell me to run `xcode-select --install` and stop there.
 
-2. Clone the repo to ~/dev/ports-manager and run `./build.sh --install`.
+2. Clone the repo somewhere sensible (ask me if unsure, otherwise use the
+   current directory) and run `./build.sh --install`.
    This compiles a .app bundle, ad-hoc signs it, copies it to /Applications,
    and launches it.
 
