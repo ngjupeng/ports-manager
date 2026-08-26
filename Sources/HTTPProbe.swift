@@ -60,6 +60,13 @@ enum HTTPProbe {
         _ = group.wait(timeout: .now() + 5.0)
     }
 
+    /// One-off probe for a forwarded port. A tunnel has no local pid worth
+    /// caching against, and the far side can change under it, so this always
+    /// asks rather than reading the cache.
+    static func probeOnce(port: Int) -> Bool {
+        !knownNonHTTP.contains(port) && probe(port: port)
+    }
+
     /// A server bound only to `[::1]` will refuse an IPv4 connection and vice
     /// versa, so a single-family probe reports real web servers as dead.
     /// Browsers try both; so do we.

@@ -158,6 +158,9 @@ enum Scanner {
 
         var out: [Entry] = []
         for pid in pids {
+            // ssh processes this app started are already shown as REMOTE rows;
+            // listing them again as a nameless "ssh" listener is pure noise.
+            if TunnelRegistry.contains(pid) { continue }
             guard var e = byPid[pid] else { continue }
             if let ps = psInfo[pid] {
                 e.commandLine = ps.commandLine

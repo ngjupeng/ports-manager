@@ -39,6 +39,7 @@ enum Style {
 
 struct PanelView: View {
     @ObservedObject var model: PortsModel
+    @ObservedObject var tunnels: TunnelManager = .shared
     var onQuit: () -> Void = { NSApp.terminate(nil) }
 
     var body: some View {
@@ -46,10 +47,11 @@ struct PanelView: View {
             HeaderView(model: model, onQuit: onQuit)
             Divider().overlay(Color.white.opacity(0.10))
 
-            if model.visibleCount == 0 {
+            if model.visibleCount == 0 && tunnels.forwards.isEmpty {
                 EmptyStateView()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
+                    RemoteSection(tunnels: tunnels)
                     Section(title: "Projects", entries: model.projects, model: model)
                     Section(title: "Services", entries: model.services, model: model)
                     if model.showAll {
@@ -97,6 +99,9 @@ private struct EmptyStateView: View {
                 Text("Nothing listening")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
+                Button("Forward a remote port\u{2026}") { ForwardEditor.shared.open() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
             }
             Spacer()
         }
@@ -297,6 +302,14 @@ struct HeaderView: View {
                 .font(.system(size: 14, weight: .semibold))
             Spacer()
 
+            Button { ForwardEditor.shared.open() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Forward a port from a remote machine")
+
             // An AppKit menu rather than a SwiftUI Menu: its appearance is
             // deterministic, and ImageRenderer cannot rasterise the SwiftUI
             // one, which would leave the preview unverifiable.
@@ -328,6 +341,11 @@ struct HeaderView: View {
         all.state = model.showAll ? .on : .off
         all.target = MenuTarget.shared
         menu.addItem(all)
+
+        let forward = NSMenuItem(title: "Forward a remote port\u{2026}",
+                                 action: #selector(MenuTarget.addForward), keyEquivalent: "")
+        forward.target = MenuTarget.shared
+        menu.addItem(forward)
 
         let refresh = NSMenuItem(title: "Refresh now",
                                  action: #selector(MenuTarget.refresh), keyEquivalent: "")
@@ -431,5 +449,6 @@ final class MenuTarget: NSObject {
 
     @objc func toggleShowAll() { model?.showAll.toggle() }
     @objc func refresh() { model?.refresh() }
+    @objc func addForward() { ForwardEditor.shared.open() }
     @objc func toggleLogin() { LoginItem.set(!LoginItem.isEnabled) }
 }

@@ -6,10 +6,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private let model = PortsModel()
+    private let tunnels = TunnelManager.shared
     private var panel: NSPanel!
     private var hosting: NSHostingView<PanelView>!
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var resizeTicker: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -25,7 +27,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         buildPanel()
+
+        // Every entry point into the forward editor lives inside the panel,
+        // and the panel outranks ordinary windows.
+        NotificationCenter.default.addObserver(
+            forName: ForwardEditor.shouldClosePanel, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closePanel() }
+            }
+
         model.start()
+        tunnels.restoreOnLaunch()
 
         Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateBadge() }
@@ -41,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// item's frame in screen coordinates, so placement is deterministic.
     private func buildPanel() {
         hosting = NSHostingView(rootView: PanelView(model: model,
+                                                    tunnels: tunnels,
                                                     onQuit: { NSApp.terminate(nil) }))
 
         panel = NSPanel(contentRect: .zero,
@@ -89,11 +101,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
 
         installDismissMonitors()
+        startResizeTicker()
     }
 
     private func closePanel() {
         panel.orderOut(nil)
         removeDismissMonitors()
+        resizeTicker?.invalidate()
+        resizeTicker = nil
+    }
+
+    /// The panel is sized once when it opens, so a row appearing while it is
+    /// on screen (a scan result, a tunnel someone just added) would be clipped.
+    /// This also drives the tunnel uptime column, which nothing else republishes.
+    private func startResizeTicker() {
+        resizeTicker?.invalidate()
+        resizeTicker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.panel.isVisible else { return }
+                self.tunnels.republish()
+                let size = self.hosting.fittingSize
+                guard abs(size.height - self.panel.frame.height) > 0.5 else { return }
+                let top = self.panel.frame.maxY
+                self.panel.setContentSize(size)
+                self.panel.setFrameOrigin(NSPoint(x: self.panel.frame.minX, y: top - size.height))
+            }
+        }
     }
 
     // MARK: - dismissal
@@ -131,7 +164,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateBadge() {
-        let count = model.visibleCount
+        let count = model.visibleCount + tunnels.liveCount
         statusItem.button?.title = count > 0 ? " \(count)" : ""
+    }
+
+    /// ssh children are not in our process group, so quitting without this
+    /// leaves every tunnel running with no way left to see or close it.
+    func applicationWillTerminate(_ notification: Notification) {
+        tunnels.stopAll()
     }
 }

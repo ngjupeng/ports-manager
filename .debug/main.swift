@@ -6,6 +6,7 @@ import AppKit
 //   ./render out.png --demo   synthetic data, safe to publish
 let out = CommandLine.arguments[1]
 let demo = CommandLine.arguments.contains("--demo")
+let editor = CommandLine.arguments.contains("--editor")
 
 func fake(_ n: String, _ c: String, _ p: [Int], _ h: Double, _ http: Bool,
           _ cpu: Double, _ mem: Int, _ svc: Bool = false) -> Entry {
@@ -19,8 +20,24 @@ func fake(_ n: String, _ c: String, _ p: [Int], _ h: Double, _ http: Bool,
     return e
 }
 
+func fakeForward(_ host: String, _ label: String, _ remote: Int, _ local: Int) -> Forward {
+    Forward(host: host, label: label, remotePort: remote, localPort: local)
+}
+
 MainActor.assumeIsolated {
     let model = PortsModel()
+    let tunnels = TunnelManager.shared
+    if demo {
+        tunnels.loadForPreview([
+            (fakeForward("build-box", "api", 3000, 3000), .connected, Date().addingTimeInterval(-8_100)),
+            (fakeForward("build-box", "vite", 5173, 5301), .connected, Date().addingTimeInterval(-8_040)),
+            (fakeForward("build-box", "", 6500, 5302), .connecting, nil),
+            (fakeForward("staging-box", "grafana", 3001, 5303), .retrying("Connection reset by peer"), nil),
+            (fakeForward("staging-box", "postgres", 5432, 5432), .failed("Permission denied (publickey)."), nil),
+        ])
+    } else {
+        tunnels.loadFromDiskForPreview()
+    }
     if demo {
         model.loadForPreview(
             projects: [
@@ -44,8 +61,11 @@ MainActor.assumeIsolated {
     let dark = NSAppearance(named: .darkAqua)!
     var png: Data?
     dark.performAsCurrentDrawingAppearance {
+        let panel = AnyView(PanelView(model: model, tunnels: tunnels))
+        let sheet = AnyView(ForwardEditorView(existing: nil, onCancel: {}, onSave: { _ in })
+            .background(Color(nsColor: .windowBackgroundColor)))
         let renderer = ImageRenderer(content:
-            PanelView(model: model)
+            (editor ? sheet : panel)
                 .environment(\.colorScheme, .dark)
                 .padding(20)
                 .background(Color(white: 0.05)))

@@ -4,6 +4,8 @@ A macOS menu bar app that shows every dev server running on your Mac: which proj
 
 Built for the situation where you have a dozen projects on the same stack, something is already on the port you wanted, and you have no idea which of them it is.
 
+It also forwards ports from remote machines, so a server running on a VM opens on `localhost` without VS Code Remote, and without a terminal window you have to keep alive.
+
 ![Ports Manager menu](docs/menu.png)
 
 Native Swift, SwiftUI and AppKit. No runtime dependencies, no dock icon, no background daemon.
@@ -111,6 +113,26 @@ Both are measured for **the process holding the port only**, not its children. A
 
 A PID only knows about its current run, so first-run dates are persisted to `~/Library/Application Support/PortsManager/history.json`, keyed by project path and seeded from each process's real start time. Delete that file to reset.
 
+### Remote ports
+
+A dev server on a VM is only reachable through an ssh tunnel, and the usual ways to get one are a terminal window you must not close or a VS Code window you did not want open. Ports Manager keeps the tunnel instead, as a row in the same list as everything local.
+
+Hosts come from `~/.ssh/config`. That file already holds the user, the key and any jump host, so this app never stores a credential of its own: every tunnel is launched as `ssh <alias>` and the real ssh client resolves the rest. Hit **Scan for listening ports** and it asks the machine what it is serving (`ss`, falling back to `netstat`, falling back to `lsof`) and lists the ports with the process holding each one, so you can forward `vite` without remembering it was on 5173.
+
+Each forward runs one `ssh -N -L 127.0.0.1:LOCAL:127.0.0.1:REMOTE host` child process with:
+
+| Option | Why |
+|---|---|
+| `ExitOnForwardFailure=yes` | a tunnel that cannot bind should fail loudly, not connect and serve nothing |
+| `BatchMode=yes` | a password prompt inside a menu bar app is invisible, so it fails fast with a readable reason instead |
+| `ServerAliveInterval=15`, `ServerAliveCountMax=3` | a laptop that sleeps or changes network drops the tunnel within about 45 seconds instead of hanging |
+
+Readiness is measured the way a browser measures it: the row turns green when the local port accepts a connection, not when ssh merely started. Anything that exits unexpectedly is restarted with backoff (2, 4, 8, 16, 30 seconds); anything that will not fix itself, such as `Permission denied (publickey)` or a failed host key check, stops and shows the reason instead of retrying forever. Forwards persist to `~/Library/Application Support/PortsManager/forwards.json` and reopen at launch.
+
+Quitting closes every tunnel. A force-quit cannot, so at launch any leftover ssh process matching a saved forward is cleared out before the new one takes the port.
+
+This is the one part of Ports Manager that touches the network, and only the hosts you named.
+
 ## Interacting with it
 
 Click the menu bar icon to open the panel. It hangs directly under the icon, floats above ordinary windows, does not steal focus from whatever you were doing, and closes on an outside click or Escape.
@@ -119,7 +141,9 @@ Click the menu bar icon to open the panel. It hangs directly under the icon, flo
 
 **Click the trailing icon** for the one obvious action: a blue globe opens `http://localhost:PORT`, a terminal glyph opens a terminal in the project directory.
 
-The **gear** holds Show all listeners, Refresh now and Launch at login. The **power** button quits.
+**Remote rows** work the same way. Click one to open or close its tunnel, restart it, toggle whether it opens at launch, edit it or remove it. The route column reads `REMOTE -> LOCAL`, and the trailing icon is a globe when the forwarded port answered HTTP, or a link glyph that copies `localhost:PORT` when it did not, since a forwarded Postgres has no page to open.
+
+The **plus** button adds a remote forward. The **gear** holds Show all listeners, Refresh now, Forward a remote port and Launch at login. The **power** button quits, closing every tunnel on the way out.
 
 ### Reading a row
 
@@ -127,7 +151,8 @@ A coloured dot carries health: green is fine, red means CPU above 25% and tints 
 
 ## Limits
 
-- **TCP listeners only.** UDP-only services and jobs with no port are invisible.
+- **TCP listeners only.** UDP-only services and jobs with no port are invisible. Remote forwards are local-to-remote (`-L`) only; there is no reverse tunnel.
+- **ssh must work non-interactively.** A key with a passphrase has to be in the agent already, because `BatchMode` means the app can never prompt you for one.
 - **Your processes only.** Root-owned and other users' listeners need elevated privileges to inspect, so they do not appear.
 - **Mobile apps are not visible**, but their dev-side tooling is. You see the Metro bundler and `adb`, not the app running on a simulator or device.
 - **Ad-hoc signed**, which is fine when you build it yourself, but means the compiled `.app` cannot simply be zipped and sent to someone else. Redistributing a prebuilt binary needs a Developer ID and notarization.
